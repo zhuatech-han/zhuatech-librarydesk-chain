@@ -1,0 +1,58 @@
+CREATE TABLE policy(
+ id INT PRIMARY KEY AUTO_INCREMENT, tier VARCHAR(32) UNIQUE NOT NULL,
+ mode VARCHAR(12) NOT NULL, quota INT NOT NULL, duration INT NOT NULL, minimum INT NOT NULL,
+ ceiling BIGINT NOT NULL, daily BIGINT NOT NULL, deposit BIGINT NOT NULL, penalty BIGINT NOT NULL,
+ freight BIGINT NOT NULL, validity INT NOT NULL
+);
+INSERT INTO policy VALUES
+(1,'按日借阅','现金',3,14,3,30000,50,5000,100,800,0),
+(2,'储值卡','储值',5,21,1,50000,30,3000,80,600,0),
+(3,'十次卡','次卡',3,14,1,20000,0,2000,100,800,365),
+(4,'月卡','期限',4,14,1,20000,0,0,100,600,30),
+(5,'季卡','期限',5,21,1,30000,0,0,100,600,90),
+(6,'年卡','期限',6,30,1,50000,0,0,50,0,365);
+CREATE TABLE account(
+ id INT PRIMARY KEY AUTO_INCREMENT, login VARCHAR(32) UNIQUE NOT NULL, label VARCHAR(40) NOT NULL,
+ passhash VARCHAR(80) NOT NULL, kind VARCHAR(10) NOT NULL, revision INT DEFAULT 1 NOT NULL,
+ enabled BOOLEAN DEFAULT TRUE NOT NULL, plan INT REFERENCES policy(id), balance BIGINT NOT NULL DEFAULT 0,
+ credits INT DEFAULT 0 NOT NULL, expires DATE, created DATETIME NOT NULL
+);
+CREATE TABLE branch(id INT PRIMARY KEY AUTO_INCREMENT, branch VARCHAR(36) NOT NULL UNIQUE, address VARCHAR(100) NOT NULL);
+INSERT INTO branch VALUES(1,'中心馆','总服务台'),(2,'社区馆','一楼借阅处');
+CREATE TABLE title_entry(
+ isbn CHAR(13) PRIMARY KEY, title VARCHAR(100) NOT NULL, author VARCHAR(60) NOT NULL, publisher VARCHAR(60) NOT NULL,
+ category VARCHAR(32) NOT NULL, price BIGINT NOT NULL, revision INT DEFAULT 1 NOT NULL
+);
+CREATE TABLE copy(
+ id INT PRIMARY KEY AUTO_INCREMENT, code VARCHAR(32) NOT NULL UNIQUE, tag VARCHAR(48) UNIQUE,
+ isbn CHAR(13) NOT NULL, branch VARCHAR(36) NOT NULL, shelf VARCHAR(24) NOT NULL, state VARCHAR(12) NOT NULL DEFAULT '在架',
+ created DATETIME NOT NULL, FOREIGN KEY(isbn) REFERENCES title_entry(isbn), FOREIGN KEY(branch) REFERENCES branch(branch), INDEX(isbn,state)
+);
+CREATE TABLE loan(
+ id INT PRIMARY KEY AUTO_INCREMENT, reader INT NOT NULL, code VARCHAR(32) NOT NULL, branch VARCHAR(36) NOT NULL,
+ method VARCHAR(12) NOT NULL, destination VARCHAR(160) NOT NULL, tracking VARCHAR(64), state VARCHAR(12) NOT NULL,
+ tier VARCHAR(32) NOT NULL, mode VARCHAR(12) NOT NULL, duration INT NOT NULL, daily BIGINT NOT NULL, rent BIGINT NOT NULL,
+ deposit BIGINT NOT NULL, penalty BIGINT NOT NULL, freight BIGINT NOT NULL,
+ created DATETIME NOT NULL, delivered DATETIME, due DATE, renewed INT NOT NULL DEFAULT 0,
+ returnnote VARCHAR(180), received VARCHAR(36), finished DATETIME, latefee BIGINT, inspection VARCHAR(80),
+ FOREIGN KEY(reader) REFERENCES account(id), FOREIGN KEY(code) REFERENCES copy(code), INDEX(code,state),INDEX(reader,state)
+);
+CREATE TABLE ledger(
+ id INT PRIMARY KEY AUTO_INCREMENT, reader INT NOT NULL, ticket INT, event VARCHAR(20) NOT NULL,
+ mode VARCHAR(12) NOT NULL, amount BIGINT NOT NULL, balance BIGINT NOT NULL, actor VARCHAR(32) NOT NULL,created DATETIME NOT NULL
+);
+CREATE TABLE watch(
+ id INT PRIMARY KEY AUTO_INCREMENT, reader INT NOT NULL, isbn CHAR(13) NOT NULL, state VARCHAR(12) NOT NULL,
+ created DATETIME NOT NULL, notified DATETIME, UNIQUE(reader,isbn)
+);
+CREATE TABLE stocktake(
+ id INT PRIMARY KEY AUTO_INCREMENT, branch VARCHAR(36) NOT NULL, expected INT NOT NULL, scanned INT NOT NULL,
+ missing TEXT NOT NULL, surplus TEXT NOT NULL, actor VARCHAR(32) NOT NULL, created DATETIME NOT NULL
+);
+CREATE TABLE audit(
+ id INT PRIMARY KEY AUTO_INCREMENT, actor VARCHAR(32) NOT NULL, event VARCHAR(24) NOT NULL,
+ target VARCHAR(1024) NOT NULL, result VARCHAR(12) NOT NULL, created DATETIME NOT NULL
+);
+CREATE TABLE request_key(token CHAR(36) PRIMARY KEY, created DATETIME NOT NULL);
+CREATE VIEW catalogue AS SELECT c.*,t.title,t.author,t.publisher,t.category,t.price,t.revision FROM copy c JOIN title_entry t USING(isbn);
+CREATE VIEW tickets AS SELECT l.*,a.login,a.label,c.isbn,c.title,c.tag FROM loan l JOIN account a ON l.reader=a.id JOIN catalogue c ON l.code=c.code;
