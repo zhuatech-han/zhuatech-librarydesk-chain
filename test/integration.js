@@ -2,6 +2,7 @@ import { client, checks, secret } from "./client.js";
 import { batch, sample } from "./sample.js";
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
+// Leave the gateway rate limit intact. Only pace groups, never members of a race.
 const a = client(),
   b = client(),
   c = client(),
@@ -56,12 +57,13 @@ const single = await code(2),
   x = await code(3),
   y = await code(4);
 const order = { method: "到馆自提", days: 1, codes: single };
+await pause(1300);
 await cmd("绑定标签", { code: single, tag: "TAG01" });
 await cmd("绑定标签", { code: x, tag: "TAG01" }, 409);
 await cmd("绑定标签", { code: y, tag: x }, 409);
 await b.cmd("借阅", { ...order, days: 15 }, 409);
 await b.cmd("借阅", { ...order, codes: "TAG01" }, 409);
-await pause(1200);
+await pause(2300);
 async function race(n, f) {
   const statuses = (
     await Promise.all(Array.from({ length: n }, (_, i) => f(i)))
@@ -102,6 +104,7 @@ const ret = {
   shelf: "B-3",
   branch: "社区馆",
 };
+await pause(1300);
 await race(4, () => cmd("归还", ret, [200, 409]));
 await cmd("归还", ret, 409);
 assert.equal((await row("copies", single)).branch, "社区馆");
@@ -110,7 +113,7 @@ assert.equal(
   (await b.list("ledger")).rows.reduce((s, r) => s + r.amount, 0),
   200,
 );
-await pause(1200);
+await pause(2300);
 const delivery = {
   ...order,
   codes: x,
@@ -130,6 +133,7 @@ await c.cmd("取消", { id: (await row("loans", y)).id });
 assert.equal(await balance(), 26190);
 await cmd("归还", { ...ret, tickets: String(ship.id), codes: x });
 assert.equal(await balance(), 29190);
+await pause(1300);
 await cmd("借阅", { ...order, codes: [single, y].join(","), login: "readerC" });
 assert.equal((await card("readerC")).credits, 8);
 for (const s of [single, y])
@@ -149,6 +153,7 @@ const report = await row("stock");
 assert(report.missing.includes(y));
 assert(!report.missing.includes(single));
 assert.equal(report.surplus, "EXTRA");
+await pause(1300);
 await cmd("调拨", { code: single, branch: "中心馆", shelf: "C-2" });
 await cmd("报损", { code: single, note: "封面破损" });
 await b.cmd("借阅", order, 409);
@@ -162,7 +167,7 @@ await staff.call("session", null, 401);
 await cmd("停用", { id });
 await c.call("session", null, 401);
 await cmd("启用", { id });
-await pause(1100);
+await pause(2300);
 for (const k of [
   "branches",
   "report",
